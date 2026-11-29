@@ -20,9 +20,11 @@ modes are built on 60-to-240-bar structure:
   arms once the position is +60 bps in profit, so the chop between the
   cliff and the recovery cannot stop it out.
 * TREND (slow grind): when the 60-bar EMA is above the 180-bar EMA and
-  the 60-bar log return exceeds +40 bps, buy 60% of equity in two
-  orders. Exit at +280 bps take-profit, -160 bps stop-loss, the EMA
-  cross back down, or the same profit-armed 90 bps trailing stop.
+  the 60-bar log return exceeds +80 bps, buy 60% of equity in two
+  orders. Exit at +280 bps take-profit, -160 bps stop-loss, the same
+  profit-armed 90 bps trailing stop, or the EMA cross back down but only
+  while the position is losing: a winning position rides the trailing
+  stop instead of being shaken out by a pullback.
 * A fresh signal is ignored for 10 bars after any exit, and no new entry
   is opened in the last 120 bars: a position opened there has no time to
   recover before the forced final flatten. No filler trades: over a full
@@ -63,7 +65,7 @@ REV_SL_BPS = 110.0
 # Slow trend.
 TREND_FAST = 60
 TREND_SLOW = 180
-TREND_CONFIRM_BPS = 40.0   # 60-bar log return must exceed this to enter.
+TREND_CONFIRM_BPS = 80.0   # 60-bar log return must exceed this to enter.
 TREND_SIZE_PCT = 0.60      # share of equity bought on a trend entry.
 TREND_TP_BPS = 280.0
 TREND_SL_BPS = 160.0
@@ -218,10 +220,11 @@ class SwingBot:
             trail_bps = (close / self.peak - 1.0) * 10000.0
             trail_hit = move_bps >= TRAIL_ARM_BPS and trail_bps <= -TRAIL_BPS
             if self.mode == "trend":
-                if (ema_fast < ema_slow
-                        or move_bps >= TREND_TP_BPS
+                cross_down = ema_fast < ema_slow
+                if (move_bps >= TREND_TP_BPS
                         or move_bps <= -TREND_SL_BPS
-                        or trail_hit):
+                        or trail_hit
+                        or (cross_down and move_bps < 0)):
                     return self.close_position(state, qty, index)
             else:  # revert position: exit on TP, SL, or the armed trail.
                 if (move_bps >= REV_TP_BPS
